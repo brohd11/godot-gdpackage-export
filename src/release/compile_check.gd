@@ -9,6 +9,7 @@ extends RefCounted
 
 const ReleaseRunner = preload("res://addons/_lib/gdpackage/export/src/release/release_runner.gd")
 const DependencyTags = preload("res://addons/_lib/gdpackage/export/src/export/dependency_tags.gd")
+const ScanGD = preload("res://addons/_lib/gdpackage/export/src/utils_remote.gd").DepScanner.ScanGD
 
 const PROBE_DIR = "pe_compile_probe"
 const LOAD_FAIL_PREFIX = "PE_LOAD_FAIL "
@@ -77,6 +78,8 @@ static func broken_references(plugin_dir:String, install_path:String) -> Array[S
 		for line in FileAccess.get_file_as_string(file).split("\n"):
 			if line.strip_edges().begins_with("#"):
 				continue # a commented-out preload references nothing
+			if not ScanGD.ignored_line_numbers(line, [DependencyTags.IGNORE]).is_empty():
+				continue # gdp-ignore: a deliberate literal (e.g. a lazy load of what this build leaves out)
 			for m in regex.search_all(line):
 				var target = m.get_string(1)
 				var resolved = _resolve(target, file, plugin_dir, install_path)

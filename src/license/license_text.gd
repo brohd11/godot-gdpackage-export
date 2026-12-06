@@ -2,7 +2,8 @@
 # APACHE_2/GPL_3 are the verbatim canonical texts (no substitution).
 
 # Read beside this script, so a copy outside res:// (a gdsh command root) finds them. The tagged
-# paths only make exports copy the texts.
+# paths only make exports copy the texts; the bare names are gdp-ignore'd, since an absolute-path
+# export would absolutize them and break the path_join.
 const _APACHE_2_FILE = "res://addons/_lib/gdpackage/export/src/license/apache.txt" #! gdp-dependency
 const _GPL_3_FILE = "res://addons/_lib/gdpackage/export/src/license/gpl3.txt" #! gdp-dependency
 const _SELF = preload("res://addons/_lib/gdpackage/export/src/license/license_text.gd")
@@ -16,9 +17,9 @@ static func get_text(license_id:String, name:String, year:String) -> String:
 		"isc":
 			return ISC % [year, name]
 		"apache-2":
-			return FileAccess.get_file_as_string(_beside("apache.txt"))
+			return FileAccess.get_file_as_string(_beside("apache.txt")) #! gdp-ignore
 		"gpl-3":
-			return FileAccess.get_file_as_string(_beside("gpl3.txt"))
+			return FileAccess.get_file_as_string(_beside("gpl3.txt")) #! gdp-ignore
 	return ""
 
 

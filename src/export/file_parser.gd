@@ -31,7 +31,7 @@ static var _script_error_regex:RegEx
 
 func _init() -> void:
 	var file_parser_path = self.get_script().resource_path
-	optimization = load(file_parser_path.get_base_dir().path_join("optimization.gd")).new()
+	optimization = load(file_parser_path.get_base_dir().path_join("optimization.gd")).new() #! gdp-ignore; kept bare
 	var parse_folder_path = file_parser_path.get_base_dir().path_join("parse")
 	
 	var default_parse_files = DirAccess.get_files_at(parse_folder_path)

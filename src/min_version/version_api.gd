@@ -14,7 +14,7 @@ const UFile = UtilsRemote.UFile
 ## Read beside this script (index_path()), so a copy outside res:// (a gdsh command root) finds it;
 ## the tagged path only makes exports copy the index.
 const _INDEX_FILE := "res://addons/_lib/gdpackage/export/src/min_version/extension_api/api_min_version.json" #! gdp-dependency
-const INDEX_NAME := "extension_api/api_min_version.json"
+const INDEX_NAME := "extension_api/api_min_version.json" #! gdp-ignore; an export would absolutize it
 
 ## Lowest version the index covers; findings at/below it don't raise the floor.
 ## Derived from the index's baked "versions" list (fallback if the index lacks it).
