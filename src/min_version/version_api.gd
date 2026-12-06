@@ -11,9 +11,10 @@ extends RefCounted
 const UtilsRemote = preload("res://addons/_lib/gdpackage/export/src/utils_remote.gd")
 const UFile = UtilsRemote.UFile
 
-## Absolute so export rewrites it to the install path; a relative one gets absolutized
-## too, which breaks it as a path_join argument.
-const INDEX_PATH := "res://addons/_lib/gdpackage/export/src/min_version/extension_api/api_min_version.json" #! gdp-dependency
+## Read beside this script (index_path()), so a copy outside res:// (a gdsh command root) finds it;
+## the tagged path only makes exports copy the index.
+const _INDEX_FILE := "res://addons/_lib/gdpackage/export/src/min_version/extension_api/api_min_version.json" #! gdp-dependency
+const INDEX_NAME := "extension_api/api_min_version.json"
 
 ## Lowest version the index covers; findings at/below it don't raise the floor.
 ## Derived from the index's baked "versions" list (fallback if the index lacks it).
@@ -27,11 +28,16 @@ func _ensure_loaded() -> void:
 	if _loaded:
 		return
 	_loaded = true
-	if FileAccess.file_exists(INDEX_PATH):
-		_index = UFile.read_from_json(INDEX_PATH)
+	var index_path = index_path()
+	if FileAccess.file_exists(index_path):
+		_index = UFile.read_from_json(index_path)
 		var versions: Array = _index.get("versions", [])
 		if not versions.is_empty():
 			baseline = versions[0]
+
+
+func index_path() -> String:
+	return get_script().resource_path.get_base_dir().path_join(INDEX_NAME)
 
 
 func has_index() -> bool:

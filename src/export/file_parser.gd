@@ -9,10 +9,11 @@ const DependencyTags = UtilsLocal.DependencyTags
 const TEXT_FILE_TYPES = ["gd", "tscn", "cs", "tres"]
 
 const PARSE_FOLDER_PATH = "./parse" #! gdp-ignore
-# _init lists the parse folder rather than preloading these; tagged so a build bundling this lib copies them.
+# _init loads these by path beside this script (relocatable); tagged so a build bundling this lib copies them.
 const _LISTED_GLOBAL_CLASS = "res://addons/_lib/gdpackage/export/src/export/parse/gd/global_class.gd" #! gdp-dependency
 const _LISTED_PRINT_DEB = "res://addons/_lib/gdpackage/export/src/export/parse/gd/print_deb.gd" #! gdp-dependency
 const _LISTED_STRUCT = "res://addons/_lib/gdpackage/export/src/export/parse/gd/struct.gd" #! gdp-dependency
+const _LISTED_OPTIMIZATION = "res://addons/_lib/gdpackage/export/src/export/optimization.gd" #! gdp-dependency
 
 var custom_text_types:Array = []
 
@@ -29,8 +30,8 @@ var current_adjusted_file_path:String
 static var _script_error_regex:RegEx
 
 func _init() -> void:
-	optimization = load("res://addons/_lib/gdpackage/export/src/export/optimization.gd").new() #! gdp-dependency
 	var file_parser_path = self.get_script().resource_path
+	optimization = load(file_parser_path.get_base_dir().path_join("optimization.gd")).new()
 	var parse_folder_path = file_parser_path.get_base_dir().path_join("parse")
 	
 	var default_parse_files = DirAccess.get_files_at(parse_folder_path)

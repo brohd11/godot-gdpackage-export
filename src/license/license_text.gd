@@ -1,8 +1,11 @@
 # License templates. MIT/BSD_3/ISC contain two `%s` placeholders filled with [year, name].
 # APACHE_2/GPL_3 are the verbatim canonical texts (no substitution).
 
-const APACHE_2_PATH = "res://addons/_lib/gdpackage/export/src/license/apache.txt" #! gdp-dependency
-const GPL_3_PATH = "res://addons/_lib/gdpackage/export/src/license/gpl3.txt" #! gdp-dependency
+# Read beside this script, so a copy outside res:// (a gdsh command root) finds them. The tagged
+# paths only make exports copy the texts.
+const _APACHE_2_FILE = "res://addons/_lib/gdpackage/export/src/license/apache.txt" #! gdp-dependency
+const _GPL_3_FILE = "res://addons/_lib/gdpackage/export/src/license/gpl3.txt" #! gdp-dependency
+const _SELF = preload("res://addons/_lib/gdpackage/export/src/license/license_text.gd")
 
 static func get_text(license_id:String, name:String, year:String) -> String:
 	match license_id:
@@ -13,10 +16,15 @@ static func get_text(license_id:String, name:String, year:String) -> String:
 		"isc":
 			return ISC % [year, name]
 		"apache-2":
-			return FileAccess.get_file_as_string(APACHE_2_PATH)
+			return FileAccess.get_file_as_string(_beside("apache.txt"))
 		"gpl-3":
-			return FileAccess.get_file_as_string(GPL_3_PATH)
+			return FileAccess.get_file_as_string(_beside("gpl3.txt"))
 	return ""
+
+
+static func _beside(file:String) -> String:
+	var script:Script = _SELF # typed: the class itself has no resource_path
+	return script.resource_path.get_base_dir().path_join(file)
 
 
 const MIT = \
