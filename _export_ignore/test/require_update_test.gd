@@ -35,6 +35,8 @@ static func run_tests() -> Dictionary:
 	_test_folder_scan_fallback()
 	_test_external_rows_skipped()
 	_test_external_dir_report()
+	_test_checkout_repin()
+	_test_unidentified_skipped()
 
 	var output:Array[String] = []
 	output.append("require_update: %d passed, %d failed" % [_passed, _failures.size()])
@@ -398,6 +400,76 @@ static func _test_external_dir_report() -> void:
 	var result = RequireUpdate.apply(report, false, false)
 	_check("update succeeds without it", [result.errors, result.added], [[], []])
 	_remove_tree(root)
+
+
+## A checkout is what gets built against: its version re-pins a listed entry upward without
+## --overwrite, but never lowers one. A package that is no checkout keeps its pin.
+static func _test_checkout_repin() -> void:
+	var root = ProjectSettings.globalize_path("user://pe_require_update_checkout")
+	for d in ["co", "copy"]:
+		DirAccess.make_dir_recursive_absolute(root.path_join(d))
+	var target = root.path_join("")
+	var cfg_path = root.path_join("plugin.cfg")
+	var co_row = {"id": "github.com/a/co", "dir": root.path_join("co"), "via": "git", "declared": ""}
+	var copy_row = {"id": "github.com/a/copy", "dir": root.path_join("copy"), "via": "url=", "declared": ""}
+	var report = {"target": target, "config_path": root.path_join("plugin_export.yml"), "groups": {target: {"rows": [co_row, copy_row]}}}
+	var cfg_head = '[plugin]\nname="t"\nversion="0.1.0"\n'
+	var listed = cfg_head + 'require=["a/co@v1.0.0", "a/copy@v1.0.0"]\n'
+	_write(root.path_join("copy/version.cfg"), '[plugin]\nversion="1.5.0"\n')
+
+	_write(root.path_join("co/version.cfg"), '[plugin]\nversion="1.1.0"\n')
+	_write(cfg_path, listed)
+	var result = RequireUpdate.apply(report, false, false)
+	_check("checkout up: no errors", result.errors, [])
+	_check("checkout up: re-pinned, the copy kept", [result.repinned, result.kept], [["a/co@v1.1.0"], ["a/copy@v1.0.0"]])
+	_check("checkout up: untagged still warns", result.warnings.any(func(w): return "not tagged v1.1.0" in w), true)
+	_check("checkout up: written", DepResolver.cfg_require(FileAccess.get_file_as_string(cfg_path)), ["a/co@v1.1.0", "a/copy@v1.0.0"])
+
+	_write(root.path_join("co/version.cfg"), '[plugin]\nversion="0.9.0"\n')
+	_write(cfg_path, listed)
+	result = RequireUpdate.apply(report, false, false)
+	_check("checkout down: kept", [result.repinned, result.kept, result.changed], [[], ["a/co@v1.0.0", "a/copy@v1.0.0"], false])
+	_check("checkout down: warns", result.warnings.any(func(w): return "below the pinned v1.0.0" in w), true)
+	result = RequireUpdate.apply(report, true, false)
+	_check("checkout down: --overwrite lowers it, and re-pins the copy", result.repinned, ["a/co@v0.9.0", "a/copy@v1.5.0"])
+
+	for f in [cfg_path, root.path_join("co/version.cfg"), root.path_join("copy/version.cfg")]:
+		DirAccess.remove_absolute(f)
+	for d in ["co", "copy", ""]:
+		DirAccess.remove_absolute(root.path_join(d))
+
+
+## A package with neither git origin nor url= can't be named: a warning, not an error, so the rest
+## is still written - and --prune stays off, since a listed entry may be that package.
+static func _test_unidentified_skipped() -> void:
+	var root = ProjectSettings.globalize_path("user://pe_require_update_unnamed")
+	for d in ["ab", "anon"]:
+		DirAccess.make_dir_recursive_absolute(root.path_join(d))
+	var target = root.path_join("")
+	var cfg_path = root.path_join("plugin.cfg")
+	_write(root.path_join("ab/version.cfg"), '[plugin]\nversion="1.0.0"\n')
+	_write(root.path_join("anon/version.cfg"), '[plugin]\nversion="2.0.0"\n')
+	var report = {"target": target, "config_path": root.path_join("plugin_export.yml"), "groups": {target: {"rows": [
+		{"id": "", "dir": root.path_join("anon"), "via": "", "declared": ""},
+		{"id": "github.com/a/b", "dir": root.path_join("ab"), "via": "url=", "declared": ""},
+	]}}}
+	var resolved = RequireUpdate.resolve_target(report)
+	_check("unnamed: no errors", resolved.errors, [])
+	_check("unnamed: listed as unidentified", resolved.unidentified, [root.path_join("anon")])
+	_check("unnamed: no spec", resolved.specs.map(func(s): return s.spec), ["a/b@v1.0.0"])
+
+	_write(cfg_path, '[plugin]\nname="t"\nversion="0.1.0"\nrequire=["me/anon@v2.0.0"]\n')
+	var result = RequireUpdate.apply(report, false, true)
+	_check("unnamed: the rest is written", [result.errors, result.added, result.changed], [[], ["a/b@v1.0.0"], true])
+	_check("unnamed: --prune skipped", [result.pruned, result.kept], [[], ["me/anon@v2.0.0"]])
+	_check("unnamed: warns about the dir and the prune", [
+		result.warnings.any(func(w): return w.begins_with(root.path_join("anon") + " has no git origin")),
+		result.warnings.any(func(w): return w.begins_with("--prune skipped"))], [true, true])
+
+	for f in [cfg_path, root.path_join("ab/version.cfg"), root.path_join("anon/version.cfg")]:
+		DirAccess.remove_absolute(f)
+	for d in ["ab", "anon", ""]:
+		DirAccess.remove_absolute(root.path_join(d))
 
 
 static func _remove_tree(dir:String) -> void:

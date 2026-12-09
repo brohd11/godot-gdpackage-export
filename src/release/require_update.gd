@@ -4,8 +4,11 @@ extends RefCounted
 ## Writes what the crawl found into a package's own require list, in place: the cfg's require= by
 ## default (build_require and test_require default to it), or the export config's build_require.
 ## A tag comes from the required package's cfg version=, checked against its checkout's tags - a
-## version nobody tagged yet is a warning, since tagging comes after the update. In build_require a
-## "@require" is dropped rather than expanded: writing there means an explicit list.
+## version nobody tagged yet is a warning, since tagging comes after the update. A checkout is what
+## gets built against, so its version re-pins a listed entry upward without --overwrite; a package
+## that is no checkout keeps its pin. A package with neither git origin nor url= can't be named, so
+## it is skipped with a warning rather than blocking the rest. In build_require a "@require" is
+## dropped rather than expanded: writing there means an explicit list.
 ## Only DepResolver is imported - reaching for the export pipeline here would break headless callers.
 
 const DepResolver = preload("uid://dk5o25icemj48") #! resolve GDPackageInstall.DepResolver
@@ -15,12 +18,13 @@ const CFG_NAMES = DepResolver.CFG_NAMES
 const REQUIRE_REF = DepResolver.REQUIRE_REF
 
 
-## {specs: [{id, dir, tag, spec, refs}], warnings, errors} for the target package's own rows, sorted
-## by id.
+## {specs: [{id, dir, tag, spec, refs, checkout}], warnings, errors, unidentified} for the target
+## package's own rows, sorted by id. `checkout` is whether the package dir is itself a git checkout.
 ## A spec carries "@tag" only when the tag resolved, so it stays printable while `errors` says
-## nothing may be written.
+## nothing may be written. `unidentified` lists the dirs with neither git origin nor url=: they
+## get no spec and only a warning, since nothing could name them.
 static func resolve_target(report:Dictionary) -> Dictionary:
-	var out = {"specs": [], "warnings": [], "errors": []}
+	var out = {"specs": [], "warnings": [], "errors": [], "unidentified": []}
 	var target = report.get("target", "")
 	if target == "":
 		out.errors.append("%s has no package cfg (%s)" % [report.get("plugin_name", ""), "/".join(CFG_NAMES)])
@@ -29,20 +33,22 @@ static func resolve_target(report:Dictionary) -> Dictionary:
 		if row.get("declared", "") == "external": # supplied by the user's project, never required
 			continue
 		if row.id == "":
-			out.errors.append("%s has no git origin and no url= in its cfg" % row.dir)
+			out.unidentified.append(row.dir)
+			out.warnings.append("%s has no git origin and no url= in its cfg - skipped" % row.dir)
 			continue
 		var short = short_id(row.id)
+		var checkout = row.get("via", "") == "git"
 		var version = cfg_value(row.dir, "version")
 		if version == "" or DepResolver.version_parts(version).is_empty():
 			out.errors.append("%s: cfg version=\"%s\" is nothing to pin a tag to" % [row.dir, version])
-			out.specs.append({"id": row.id, "dir": row.dir, "tag": "", "spec": short, "refs": row.get("refs", [])})
+			out.specs.append({"id": row.id, "dir": row.dir, "tag": "", "spec": short, "refs": row.get("refs", []), "checkout": checkout})
 			continue
 		var tag = "v" + version.trim_prefix("v").trim_prefix("V")
-		if row.via != "git":
+		if not checkout:
 			out.warnings.append("%s is no checkout, %s comes from its cfg version= unverified" % [row.dir, tag])
 		elif not DepResolver.local_tag_exists(row.dir, tag):
 			out.warnings.append("%s is not tagged %s yet - a release export will fail on it" % [row.dir, tag])
-		out.specs.append({"id": row.id, "dir": row.dir, "tag": tag, "spec": "%s@%s" % [short, tag], "refs": row.get("refs", [])})
+		out.specs.append({"id": row.id, "dir": row.dir, "tag": tag, "spec": "%s@%s" % [short, tag], "refs": row.get("refs", []), "checkout": checkout})
 	out.specs.sort_custom(func(a, b): return a.id < b.id)
 	return out
 
@@ -77,9 +83,11 @@ static func self_list(report:Dictionary, verbose:bool = false) -> Array:
 
 
 ## {path, changed, added, repinned, kept, pruned, warnings, errors}. Writes the target's cfg
-## require=, or with `export_config` its export config's build_require. `overwrite` re-pins entries
-## already listed, `prune` drops the ones the crawl did not find. Nothing is written when `errors`
-## is filled - a half-pinned list is worse than none.
+## require=, or with `export_config` its export config's build_require. A listed entry whose package
+## is a checkout re-pins when the checkout's version is higher, and stays (with a warning) when it is
+## lower; `overwrite` re-pins every listed entry either way. `prune` drops the ones the crawl did
+## not find, unless some package could not be named - a listed entry may be that one. Nothing is
+## written when `errors` is filled - a half-pinned list is worse than none.
 static func apply(report:Dictionary, overwrite:bool, prune:bool, export_config:bool = false) -> Dictionary:
 	var config_path = report.get("config_path", "")
 	var path = config_path if export_config else DepResolver.PackageCfg.find(report.get("target", ""))
@@ -102,9 +110,13 @@ static func apply(report:Dictionary, overwrite:bool, prune:bool, export_config:b
 			result.warnings.append("%s lists build_require without %s, so builds won't read the cfg list written here; use --export-config, or put %s in it" % [
 				config_path, REQUIRE_REF, REQUIRE_REF])
 
-	var needed = {} # repo_id -> tag
+	if prune and not resolved.unidentified.is_empty():
+		prune = false
+		result.warnings.append("--prune skipped: %s can't be matched to a listed entry" % ", ".join(resolved.unidentified))
+
+	var needed = {} # repo_id -> resolved spec
 	for s in resolved.specs:
-		needed[s.id] = s.tag
+		needed[s.id] = s
 	var compile_declared = {} # already under compile_require, which counts as declared and wins
 	for row in report.groups[report.target].rows:
 		if row.declared == "compile":
@@ -126,11 +138,17 @@ static func apply(report:Dictionary, overwrite:bool, prune:bool, export_config:b
 			result.kept.append(spec)
 			continue
 		seen[dep.repo_id] = true
+		var found = needed[dep.repo_id]
 		if dep.tag != "" and not overwrite:
-			out.append(spec)
-			result.kept.append(spec)
-			continue
-		var pinned = repin(spec, needed[dep.repo_id])
+			var cmp = DepResolver.compare_tags(found.tag, dep.tag) if found.checkout else 0
+			if cmp != 1:
+				if cmp == -1:
+					result.warnings.append("%s: checkout is at %s, below the pinned %s - kept (--overwrite lowers it)" % [
+						found.dir, found.tag, dep.tag])
+				out.append(spec)
+				result.kept.append(spec)
+				continue
+		var pinned = repin(spec, found.tag)
 		out.append(pinned)
 		if pinned == spec:
 			result.kept.append(spec)
