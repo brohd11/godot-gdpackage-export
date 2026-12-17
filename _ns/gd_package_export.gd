@@ -2,6 +2,7 @@
 
 class_name GDPackageExport
 
+const AppInstall = preload("uid://c2koli0rrtnoh") # res://addons/_lib/gdpackage/export/src/release/app_install.gd
 const DependencyTags = preload("uid://ba0y7xvnl2sed") # res://addons/_lib/gdpackage/export/src/export/dependency_tags.gd
 const ExportPaths = preload("uid://8cr6ajvetfgl") # res://addons/_lib/gdpackage/export/src/export/export_paths.gd
 const Exporter = preload("uid://dbe034wqbb345") # res://addons/_lib/gdpackage/export/src/export/plugin_exporter_static.gd

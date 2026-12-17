@@ -13,6 +13,7 @@ const SUITES:PackedStringArray = [
 	"res://addons/_lib/gdpackage/export/_export_ignore/test/min_version_stamp_test.gd",
 	"res://addons/_lib/gdpackage/export/_export_ignore/test/version_scanner_test.gd",
 	"res://addons/_lib/gdpackage/export/_export_ignore/test/require_check_test.gd",
+	"res://addons/_lib/gdpackage/export/_export_ignore/test/app_install_test.gd",
 	"res://addons/_lib/gdpackage/export/_export_ignore/test/require_consumers_test.gd",
 	"res://addons/_lib/gdpackage/export/_export_ignore/test/toolchain_test.gd",
 	"res://addons/_lib/gdpackage/export/_export_ignore/test/export_paths_test.gd",
